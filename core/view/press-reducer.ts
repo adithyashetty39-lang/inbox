@@ -5,6 +5,7 @@ import { withAnswersTakenBack } from '../domain/point-answers'
 import { messages } from '../domain/press-messages'
 import { pressed } from './pressed'
 import type { PressContext } from './pressed'
+import { isReplyAction } from '../domain/presses'
 import type { RowPress } from '../domain/presses'
 
 export type Effect =
@@ -23,17 +24,29 @@ export type Effect =
 export type PressResult =
   { ledger: Ledger; last: LastAction | null; effects: Effect[]; reopenedId?: string; dropLast?: true } | { stale: true }
 
+/** Whether `last` is a reply pressed after (or at) `closed`, so a Done notice for `closed` must not follow it. */
+function hasLaterReply(c: Pick<Closed, 'at'>, last: LastAction | undefined): boolean {
+  return last !== undefined && isReplyAction(last.action) && last.kind !== 'mark' && last.at >= c.at
+}
+
 /** Whether a row closed with Done still waits for the message that tells the agent, which only the current turn's tasks get. */
-export function isDoneNoticeDue(c: Ledger['closed'][number], turn: Ledger['turn']): boolean {
-  return c.how === 'done' && c.outcome === 'done' && !c.isSentToAgent && !c.doneNotification && c.item?.turn === turn
+export function isDoneNoticeDue(c: Ledger['closed'][number], turn: Ledger['turn'], last?: LastAction): boolean {
+  return (
+    c.how === 'done' &&
+    c.outcome === 'done' &&
+    !c.isSentToAgent &&
+    !c.doneNotification &&
+    c.item?.turn === turn &&
+    !hasLaterReply(c, last)
+  )
 }
 
 export function doneWake(
   ledger: Ledger,
-  ctx: { now: number; windowMs: number; isTurnRunning: boolean },
+  ctx: { now: number; windowMs: number; isTurnRunning: boolean; lastActions?: Readonly<Record<string, LastAction>> },
 ): { text: string; ids: string[] } | null {
   if (ctx.isTurnRunning) return null
-  const waited = ledger.closed.filter(c => isDoneNoticeDue(c, ledger.turn))
+  const waited = ledger.closed.filter(c => isDoneNoticeDue(c, ledger.turn, ctx.lastActions?.[c.id]))
   if (waited.length === 0 || waited.some(c => ctx.now - c.at < ctx.windowMs)) return null
 
   return { text: messages.done(waited.map(c => c.ask)), ids: waited.map(c => c.id) }

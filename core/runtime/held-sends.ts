@@ -289,7 +289,11 @@ async function wakeTracked<S extends Session>(
   current?: S,
 ): Promise<void> {
   const first = current ?? (await host.read())
-  if (first.presence.isTurnRunning || !first.ledger.closed.some(c => isDoneNoticeDue(c, first.ledger.turn))) return
+  if (
+    first.presence.isTurnRunning ||
+    !first.ledger.closed.some(c => isDoneNoticeDue(c, first.ledger.turn, first.lastActions[c.id]))
+  )
+    return
   const applied = await appliedIn(host, first)
   const check = async (s: S) =>
     doneWake(
@@ -298,6 +302,7 @@ async function wakeTracked<S extends Session>(
         now: await host.now(),
         windowMs: host.settleWindowMs,
         isTurnRunning: s.presence.isTurnRunning,
+        lastActions: s.lastActions,
       },
     )
   if (!(await check(first))) return

@@ -179,7 +179,7 @@ function toSummaryHandedOff(s: Session, listed: ReadonlySet<string>): SummaryHan
   }
   const byId = new Map([
     ...closed
-      .filter(c => canReopen(c) || isDoneNoticeDue(c, turn))
+      .filter(c => canReopen(c) || isDoneNoticeDue(c, turn, s.lastActions[c.id]))
       .map(c => [c.id, askOf(c.kind, c.ask, c.item?.at)] as const),
     ...closedFindings.filter(canReopen).map(f => [f.id, findingOf(f.title, f.at)] as const),
     ...items.map(i => [i.id, askOf(i.kind, i.ask, i.at)] as const),
